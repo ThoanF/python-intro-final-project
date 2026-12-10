@@ -4,7 +4,7 @@ URL = "https://openlibrary.org/search.json" # API Endpoint
 FIELDS = "title,author_name,first_publish_year,subject,number_of_pages_median"
 
 def fetch_books(search_type, term):
-    """Fetch data from the API. Returns the raw JSON response, or an empty list on failure."""
+    """Fetch data from the API. Returns the raw JSON response, or None  on failure."""
     params = {search_type: term, "fields": FIELDS, "limit": 100}    
     try:
         response = requests.get(URL, params=params, timeout=15)
@@ -14,7 +14,7 @@ def fetch_books(search_type, term):
         print("The server sent back data that couldn't be read.")
     except requests.exceptions.RequestException as error:
         print(f"Error: could not fetch data. {error}")
-        return []
+        return None
 
 def parse_books(docs):
     """Extract and transform the fields you need. Returns a list of dictionaries."""
@@ -27,7 +27,7 @@ def parse_books(docs):
             "pages":doc.get("number_of_pages_median"),
             "subjects":doc.get("subject",[]),
         })
-        return books
+    return books
 
 
 def filter_by_decade(books, decade):
@@ -46,7 +46,7 @@ def show_books(books):
 	print(f"\n{'Title':<45}{'Year':<6} Pages")
 	print("-" * 58)
 	for book in books:
-		print(f"{book['title'][:45]:[<45}"
+		print(f"{book['title'][:45]:<45}"
 			f"{book['year'] or 'N/A':<6}{book['pages'] or 'N/A'}")
 	print(f"\n{len(books)} books(s)")
 
@@ -58,7 +58,7 @@ def show_details(book):
 	print(f"Subjects:   {','.join(book['subjects'][:5]) or 'N/A'}")
 
 def search():
-	search_type = input("Search by author, title, or subject?").strip().lower()
+	search_type = input("Search by author, title, or subject? ").strip().lower()
 	if search_type not in ("author", "title", "subject"):
 		print("Please type author, title, or subject.")
 		return None
@@ -73,16 +73,49 @@ def search():
 
 
 def main():
-	"""Print results of parse_books()"""
-	docs = fetch_books("author", "tolkien")
-	if not docs:
-		print("No data to test.")
-		return
-	books = parse_books(docs)
-	print("Raw:", len(docs), "Parsed:", len(books))
-	print("\nRaw first record:", docs[0])
-	show_details(books[0])
-	show_books(books[:5])	
+	"""CLI interaction"""
+	books = []
+	while True:
+		print("\n1) New Search")
+		print("2) Filter by decade")
+		print("3) Look up a title")
+		print("4) Quit")
+		choice = input("Choose 1-4: ").strip()
+
+		if choice == "1":
+			results = search()
+			if results is not None:
+				books = results
+				show_books(books)
+		
+		elif choice == "2":
+			if not books:
+				print("Run a search with results first.")
+				continue
+			try:
+				year = int(input("Decade (e.g. 1950): "))
+			except ValueError:
+				print("Please enter a number.")
+				continue
+			show_books(filter_by_decade(books, year // 10 * 10))
+
+		elif choice == "3":
+			if not books:
+				print("Run a search with results first.")
+				continue
+			text = input("Title contains: ").strip()
+			matches = find_by_title(books, text)
+			if matches:
+				show_details(matches[0])
+			else:
+				print("No match in your results.")
+
+		elif choice == "4":
+			print("Goodbye!")
+			break
+	
+		else:
+			print("please choose 1-4.")
 
 if __name__ == "__main__":
     main()
