@@ -1,4 +1,7 @@
 import requests
+import os
+from datetime import datetime
+import matplotlib.pyplot as plt
 
 URL = "https://openlibrary.org/search.json" # API Endpoint
 FIELDS = "title,author_name,first_publish_year,subject,number_of_pages_median"
@@ -39,6 +42,49 @@ def find_by_title(books, text):
     return [b for b in books if text.lower() in b["title"].lower()]
 
 
+def count_by_decade(books):
+    """Count books per decade. Returns a list of {"decade", "count"} dicts."""
+    counts = {}
+    for book in books:
+        if book["year"]:
+            decade = book["year"] // 10 * 10
+            counts[decade] = counts.get(decade, 0) + 1
+
+    if not counts:
+        return []
+
+    return [
+        {"decade": f"{d}s", "count": counts.get(d, 0)}
+        for d in range(min(counts), max(counts) + 1, 10)
+    ]
+
+def plot_decade_chart(records, search_label, folder="charts", filename="books_per_decade.png"):
+    """Save a bar chart of books per decade as a PNG. Returns the path."""
+    if not records:
+        print("No publication years available to chart.")
+        return None
+
+    labels = [r["decade"] for r in records]
+    values = [r["count"] for r in records]
+
+    plt.figure(figsize=(10, 6))
+    plt.bar(labels, values, color="steelblue")
+    plt.title(f"Which Decades Produced the Most Books? ({search_label})")
+    plt.xlabel("Decade of first publication")
+    plt.ylabel("Number of books")
+    plt.xticks(rotation=45, ha="right")
+    plt.figtext(0.99, 0.01, f"Generated {datetime.now():%Y-%m-%d}", ha="right", fontsize=8, color="gray")
+    plt.tight_layout(rect=[0, 0.03, 1, 1])
+
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, filename)
+    plt.savefig(path, dpi=150)
+    plt.close()
+
+    print(f"Chart saved to {path}")
+    return path 
+
+
 def show_books(books):
 	if not books:
 		print("No books found.")
@@ -69,23 +115,25 @@ def search():
 	docs = fetch_books(search_type, term)
 	if docs is None:
 		return None
-	return parse_books(docs)
+	return parse_books(docs), f"{search_type}: {term}"
 
 
 def main():
 	"""CLI interaction"""
 	books = []
+	label = ""
 	while True:
 		print("\n1) New Search")
 		print("2) Filter by decade")
 		print("3) Look up a title")
-		print("4) Quit")
-		choice = input("Choose 1-4: ").strip()
+		print("4) Chart books per decade")
+		print("5) Quit")
+		choice = input("Choose 1-5: ").strip()
 
 		if choice == "1":
 			results = search()
 			if results is not None:
-				books = results
+				books, label = results
 				show_books(books)
 		
 		elif choice == "2":
@@ -111,11 +159,17 @@ def main():
 				print("No match in your results.")
 
 		elif choice == "4":
+			if not books:
+				print("Run a search with results first.")
+				continue
+			plot_decade_chart(count_by_decade(books), label)
+
+		elif choice == "5":
 			print("Goodbye!")
 			break
 	
 		else:
-			print("please choose 1-4.")
+			print("please choose 1-5.")
 
 if __name__ == "__main__":
     main()
